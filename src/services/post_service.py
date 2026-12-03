@@ -68,8 +68,7 @@ def search_posts(config, terms: str) -> List[Post]:
             total_pages += 1
             posts = posts + responseJSON['posts']
     
-    print('Total Pages: {0}'.format(total_pages))
-    print('Total Posts: {0}'.format(len(posts)))
+    print('Total Pages: {0}, Total Posts: {1}'.format(total_pages, len(posts)))
     return posts
 
 def update_post(config, post):
@@ -77,8 +76,8 @@ def update_post(config, post):
     headers = get_headers(get_auth_token(config['username'], config['api_key']))
     response = requests.request(
         'PATCH', '{0}/posts/{1}.json'.format(config['hostname'], post.id), headers=headers, data=post)
-    print('Status: '.format(response.status_code))
-    print('Response:\n'.format(response.text))
+    print('Status: {0}'.format(response.status_code))
+    print('Response:\n{0}'.format(response.text))
     return response
     
 def delete_post(config, post):
@@ -129,3 +128,16 @@ def search_szuru_posts(config, terms: str):
     print('Found {0} posts'.format(total))
     
     return convert_response_pages_to_post_list(all_pages)
+
+
+def delete_szurubooru_post(config, post: SzurubooruPost):
+    headers = get_headers(get_auth_token(config['szurubooru']['username'], config['szurubooru']['token']))
+    response = requests.request(
+        'DELETE', '{0}/api/post/{1}?version={2}'.format(config['szurubooru']['hostname'], post.id, post.version),
+        headers = headers
+    )
+    if response.status_code == 200:
+      return True
+    else:
+        print(response.json)
+        return False

@@ -6,22 +6,26 @@ from urllib.parse import urljoin, urlparse
 
 from termcolor import colored
 from src.models.posts.SzurubooruPost import SzurubooruPost
+from src.models.posts.E621Post import E621Post
 from src.models.posts.Post import Post
 import src.services.post_service as ps
 import src.uploader.uploader as up
 
 def print_menu():
     print('Please make a selection:')
-    print('1 - Upload Posts')
-    print('2 - Add Tags to Posts')
-    print('3 - Remove Tags from Posts')
-    print('4 - Delete Posts')
-    print('5 - Add Posts to Favs')
-    print('6 - Change Posts Ratings')
-    print('7 - Add Posts to Pool')
-    print('8 - Set Parent Post')
-    print('9 - Transfer from Szurubooru')
-    print('0 - Return')
+    print(' 1 - Upload Posts')
+    print(' 2 - Add Tags to Posts')
+    print(' 3 - Remove Tags from Posts')
+    print(' 4 - Delete Posts')
+    print(' 5 - Add Posts to Favs')
+    print(' 6 - Change Posts Ratings')
+    print(' 7 - Add Posts to Pool')
+    print(' 8 - Set Parent Post')
+    print(' 9 - Transfer from Szurubooru')
+    print('10 - Scrub from Szurubooru')
+    print('11 - Delete from Szurubooru')
+    print('12 - Scrub from e621')
+    print(' 0 - Return')
 
 
 def upload_posts(config):
@@ -80,6 +84,39 @@ def delete_posts(config):
             #TODO: Delete posts posts within range
             print('Not Implemented\n')
             return
+
+def scrub_szurubooru_duplicates(config):
+    tags = input('Enter tags to search (leave blank to return):\n')
+    if tags.strip() == '':
+        return
+    posts: List[SzurubooruPost] = ps.search_szuru_posts(config, tags)
+    
+    if posts == None or len(posts) == 0:
+        print('No posts found')
+        return
+
+    confirm: str = input('Scrub posts? (y/N): ').lower()
+    if confirm != 'y':
+        return
+
+    count = 0
+    for post in posts:
+        md5: str = "md5:" + post.checksumMD5
+        count = count + 1
+        print('Post {0}/{1}:\nSearch: {2}'.format(count, len(posts), tags))
+        e621posts = ps.search_posts(config, md5)
+        print('md5: {0}\nSzurubooru ID: {1}'.format(post.checksumMD5, post.id))
+        if len(e621posts) >= 1:
+            print('e621 ID: {0}\nDuplicate: True'.format(e621posts[0]['id']))
+            success = ps.delete_szurubooru_post(config, post)
+            if success:
+                print(colored('Successfully scrubbed post\n'.format(e621posts[0]['id']), 'green'))
+            else:
+                print(colored('Failed to scrub post\n'.format(e621posts[0]['id']), 'red'))
+        else:
+            print('Duplicate: False\n')
+
+    return
         
 def transfer_by_search(config):
     tags = input('Enter tags to search (leave blank to return):\n')
@@ -139,36 +176,57 @@ def transfer_by_search(config):
         success = False
         retries = 0
         while success == False:
-            response = ps.create_post(config, converted)
-            resp_json = json.loads(response.text)
-            
-            if response.status_code == 200:
-                url = urljoin(config['hostname'], resp_json['location'])
-                print(colored('Success! {0}'.format(url), 'green'))
-                success = True
-                count = count + 1
-            elif '"reason":"duplicate"' in response.text:
-                print(colored('Duplicate post ({0}). Skipping...'.format(resp_json['post_id']), 'yellow'))
-                success = True
-                count += 1
-            else:
-                success = False
-                retries += 1
+            try:
+                response = ps.create_post(config, converted)
+                resp_json = json.loads(response.text)
                 
-                if retries > max_retries:
+                if response.status_code == 200:
+                    url = urljoin(config['hostname'], resp_json['location'])
+                    print(colored('Success! {0}'.format(url), 'green'))
                     success = True
-                    print(colored(
-                        'Failed to transfer after {0} retries.\n\t{1}\n\tSkipping...'
-                        .format(max_retries, response.text), 
-                        'red'))
+                    count = count + 1
+                elif '"reason":"duplicate"' in response.text:
+                    print(colored('Duplicate post ({0}). Skipping...'.format(resp_json['post_id']), 'yellow'))
+                    success = True
                     count += 1
                 else:
-                    wait_time = wait_time * retries
-                    print(colored(
-                        'Failed to transfer:\n{0}\nRetry {1}/{2} after {3} seconds'
-                        .format(response.text, retries, max_retries, wait_time),
-                        'red'))
-                    time.sleep(wait_time)
+                    success = False
+                    retries += 1
+                    
+                    if retries > max_retries:
+                        success = True
+                        print(colored(
+                            'Failed to transfer after {0} retries.\n\t{1}\n\tSkipping...'
+                            .format(max_retries, response.text), 
+                            'red'))
+                        count += 1
+                    else:
+                        wait_time = wait_time * retries
+                        print(colored(
+                            'Failed to transfer:\n{0}\nRetry {1}/{2} after {3} seconds'
+                            .format(response.text, retries, max_retries, wait_time),
+                            'red'))
+                        time.sleep(wait_time)
+            except Exception as e:
+                print(colored(e, 'red'))
+                retries = retries + 1
+                if retries < max_retries:
+                    print(colored('Retrying ({0}/{1})...'.format(retries, max_retries), 'yellow'))
+                else:
+                    success = True
+                    print(colored('Max retries exceeded. Skipping.', 'yellow'))
+
+
+def transfer_me621_by_search(config):
+    tags = input('Enter tags to search (leave blank to return):\n')
+    if tags.strip() == '':
+        return
+    posts: List[E621Post] = ps.search_me621_posts(config, tags)
+    
+    if posts == None or len(posts) == 0:
+        return
+    
+    print(colored('Found {0} posts on e621. Not implemented yet.\n'.format(len(posts)), 'yellow'))
 
 
 def rate_posts_by_search(config):
@@ -259,6 +317,93 @@ def transfer_media(config):
             #TODO: Add tags to posts within range
             print('Not Implemented\n')
             return
+
+def me621_transfer(config):
+    selection: str = ''
+    while selection != '0':
+        print('Transfer from e621')
+        print('1 - By search ')
+        print('2 - By IDs')
+        print('3 - By ID range')
+        print('0 - Return')
+        selection = input('Selection: ')
+        print()
+
+        if selection == '1':
+            transfer_me621_by_search(config)
+            return
+        elif selection == '2':
+            #TODO: Add tags to posts with ids
+            print('Not Implemented\n')
+            return
+        elif selection == '3':
+            #TODO: Add tags to posts within range
+            print('Not Implemented\n')
+            return
+
+
+def delete_szurubooru_posts(config):
+    tags = input('Enter tags to search (leave blank to return):\n')
+    if tags.strip() == '':
+        return
+    posts: List[SzurubooruPost] = ps.search_szuru_posts(config, tags)
+    
+    if posts == None or len(posts) == 0:
+        print('No posts found')
+        return
+
+    confirm: str = input('Scrub posts? (y/N): ').lower()
+    if confirm != 'y':
+        return
+
+    count: int = 1
+
+    for post in posts:
+        print('({0}/{1}) Deleting post {2}'.format(count, len(posts), post.id))
+        success = ps.delete_szurubooru_post(config, post)
+        if success:
+            print(colored('Success!'.format(post.id), 'green'))
+            count = count + 1
+        else:
+            print(colored('Failed'.format(post.id), 'red'))
+    return
+
+def scrub_e621_duplicates(config):
+    tags = input('Enter tags to search (leave blank to return):\n')
+    if tags.strip() == '':  
+        return
+
+    posts: List = ps.search_posts(config['me621'], tags)
+
+    if posts == None or len(posts) == 0:
+        print('No posts found')
+        return
+
+    print('Found {0} posts on me621'.format(len(posts)))
+
+    confirm: str = input('Scrub posts? (y/N): ').lower()
+    if confirm != 'y':
+        return
+
+    count = 0
+    for post in posts:
+        count = count + 1
+        md5: str = post['file']['md5']
+        print('Post ({0}/{1}):'.format(count, len(posts)))
+        print('Search: {0}'.format(tags))
+        print('md5: {0}'.format(md5))
+        e621posts = ps.search_posts(config, 'md5:{0}'.format(md5))
+        print('me621 ID: {0}'.format(post['id']))
+        if len(e621posts) >= 1:
+            print('e621 ID: {0}'.format(e621posts[0]['id']))
+            print('Duplicate: True')
+            success = ps.delete_post(config['me621'], post)
+            if success.status_code == 201:
+                print(colored('Successfully scrubbed post\n', 'green'))
+            else:
+                print(colored('Failed to scrub post\n', 'red'))
+        else:
+            print('Duplicate: False\n')
     
 def manage_posts(config):
     selection: str = ''
@@ -291,4 +436,10 @@ def manage_posts(config):
             print('Not Implemented\n')
         elif selection == '9':
             transfer_media(config)
+        elif selection == '10':
+            scrub_szurubooru_duplicates(config)
+        elif selection == '11':
+            delete_szurubooru_posts(config)
+        elif selection == '12':
+            scrub_e621_duplicates(config)
     return
