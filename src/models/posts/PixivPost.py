@@ -33,9 +33,9 @@ class PixivPost(Post):
         self.source = '{0}%0Ahttps://www.pixiv.net/en/artworks/{1}'.format(self.source, metadata['id'])
         
         if metadata['rating'] == 'General':
-            self.rating = 'q'
+            self.rating = 'g'
         else:
-            self.rating = 'e'
+            self.rating = 'm'
 
         
 
@@ -54,4 +54,15 @@ class PixivPost(Post):
         self.tags.append(metadata['user']['name'])
         self.prepend_prefix('pxv')
         self.tags.append('{0}_(source)'.format(self.category))
+
+        if metadata['illust_ai_type'] == 2:
+            self.tags.append('ai_art')
+
+        if metadata['sanity_level'] <= 2:
+            self.tags.append('safe')
+        elif metadata['sanity_level'] <= 4:
+            self.tags.append('risque')
+        else:
+            self.tags.append('rating_request')
+
         self.clean_tags()
