@@ -4,6 +4,7 @@ from os import path, walk
 from pathlib import Path
 import time
 from json.decoder import JSONDecodeError
+import shutil
 
 from termcolor import colored
 import src.services.post_service as ps
@@ -50,6 +51,20 @@ def yes_no_confirm(prompt: str) -> bool:
         return True
     else:
         return False
+
+def move_to_failed_dir(working_dir, file):
+    relative_path = path.relpath(file, working_dir)
+    destination_dir = path.join(working_dir, 'failed', Path(relative_path).parent)
+    destination_path = path.join(destination_dir, Path(relative_path).name)
+    metadata_path = file+'.json'
+
+    if not path.exists(destination_dir):
+        Path(destination_dir).mkdir(parents=True, exist_ok=True)
+
+    print(colored('Moving file to {0}'.format(destination_path), 'yellow'))
+    shutil.move(file, destination_path)
+    if path.exists(metadata_path):
+        shutil.move(metadata_path, destination_path+'.json')
 
 def get_files(dir_str: str):
     directory = Path(dir_str)
@@ -156,16 +171,25 @@ def upload_directory(config):
                         else:
                             print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
+                        move_to_failed_dir(dir_str, file)
                         success = True
                         count += 1
                     elif 'video container/codec' in response.text:
-                        print(colored('Invalid video format.', 'red'))
+                        print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
+                        move_to_failed_dir(dir_str, file)
                         success = True
                         count += 1
                     elif 'File is corrupt' in response.text:
-                        print(colored('Corrupt file', 'red'))
+                        print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
+                        move_to_failed_dir(dir_str, file)
+                        success = True
+                        count += 1
+                    elif 'too small' in response.text:
+                        print(colored(response.text, 'red'))
+                        print(colored('Skipping...', 'yellow'))
+                        move_to_failed_dir(dir_str, file)
                         success = True
                         count += 1
                     else:
@@ -178,6 +202,7 @@ def upload_directory(config):
                                 'Failed to upload after {0} retries.\n\t{1}\n\tSkipping...'
                                 .format(max_retries, response.text), 
                                 'red'))
+                            move_to_failed_dir(dir_str, file)
                             count += 1
                         else:
                             wait_time = wait_time * retries
