@@ -47,17 +47,17 @@ def confirm_no(prompt: str) -> bool:
     else:
         return False
 
-def search_szurubooru_by_tags(config) -> List[SzurubooruPost]:
+def search_szurubooru_by_tags(config) -> tuple[List[SzurubooruPost], str]:
     tags: str = input('Enter tags to search (leave blank to return):\n')
     if tags.strip() == '':
             return None
-    return ps.search_szuru_posts(config, tags)
+    return ps.search_szuru_posts(config, tags), tags
 
-def search_e621_by_tags(config) -> List:
+def search_e621_by_tags(config) -> tuple[List, str]:
     tags: str = input('Enter tags to search (leave blank to return):\n')
     if tags.strip() == '':
             return None
-    return ps.search_posts(config, tags)
+    return ps.search_posts(config, tags), tags
 
 def upload_posts(config):
     selection: str = ''
@@ -79,7 +79,7 @@ def upload_posts(config):
             return
         
 def delete_posts_by_search(config):
-    posts = search_e621_by_tags(config)
+    posts, _ = search_e621_by_tags(config)
 
     if posts == None or len(posts) == 0:
         return
@@ -111,7 +111,7 @@ def delete_posts(config):
             return
 
 def scrub_szurubooru_duplicates(config):
-    posts = search_szurubooru_by_tags(config)
+    posts, tags = search_szurubooru_by_tags(config)
     
     if posts == None or len(posts) == 0:
         print('No posts found')
@@ -140,14 +140,14 @@ def scrub_szurubooru_duplicates(config):
     return
         
 def transfer_by_search(config):
-    posts = search_szurubooru_by_tags(config)
+    posts, _ = search_szurubooru_by_tags(config)
     
     if posts == None or len(posts) == 0:
         return
     
-    keep_tags = False
-    if not confirm_no('Keep original tags?'):
-        keep_tags = True
+    keep_tags = True
+    if confirm_no('Keep original tags?'):
+        keep_tags = False
     print()
     
     to_add: str = input('Add tags:\n')
@@ -235,7 +235,7 @@ def transfer_by_search(config):
 
 
 def transfer_me621_by_search(config):
-    posts = search_e621_by_tags(config)
+    posts, _ = search_e621_by_tags(config)
     
     if posts == None or len(posts) == 0:
         return
@@ -244,14 +244,9 @@ def transfer_me621_by_search(config):
 
 
 def rate_posts_by_search(config):
-    valid = ['s', 'safe', 'q', 'questionable', 'u', 'suggestive', 'e', 'explicit']
-    tags: str = input('Enter tags to search (leave blank to return):\n')
-    print()
-    
-    if tags.strip() == '':
-        return
+    valid = ['g', 'general', 'm', 'mature', 'u', 'unrated']
 
-    posts = ps.search_posts(config, tags)
+    posts, _ = search_e621_by_tags(config)
 
     if posts == None or len(posts) == 0:
         return
@@ -266,14 +261,12 @@ def rate_posts_by_search(config):
         
         if rating == '' or rating == None:
             return
-        elif rating == 's' or rating == 'safe':
-            rating = 'safe'
-        elif rating == 'q' or rating == 'questionable':
-            rating = 'questionable'
-        elif rating == 'u' or rating == 'suggestive':
-            rating = 'suggestive'
-        elif rating == 'e' or rating == 'explicit':
-            rating = 'explicit'
+        elif rating == 'g' or rating == 'general':
+            rating = 'general'
+        elif rating == 'm' or rating == 'mature':
+            rating = 'mature'
+        elif rating == 'u' or rating == 'unrated':
+            rating = 'unrated'
     
     for post in post:
         post.rating = rating
@@ -357,7 +350,7 @@ def me621_transfer(config):
 
 
 def delete_szurubooru_posts(config):
-    posts = search_szurubooru_by_tags(config)
+    posts, _ = search_szurubooru_by_tags(config)
     
     if posts == None or len(posts) == 0:
         print('No posts found')
@@ -379,28 +372,28 @@ def delete_szurubooru_posts(config):
     return
 
 def scrub_e621_duplicates(config):
-    posts: List = search_e621_by_tags(config)
+    postsToScrub, tags = search_e621_by_tags(config['me621'])
 
-    if posts == None or len(posts) == 0:
+    if postsToScrub == None or len(postsToScrub) == 0:
         print('No posts found')
         return
 
-    print('Found {0} posts on me621'.format(len(posts)))
+    print('Found {0} posts on me621'.format(len(postsToScrub)))
 
     if confirm_no('Scrub posts?'):
         return
 
     count = 0
-    for post in posts:
+    for post in postsToScrub:
         count = count + 1
         md5: str = post['file']['md5']
-        print('Post ({0}/{1}):'.format(count, len(posts)))
+        print('Post ({0}/{1}):'.format(count, len(postsToScrub)))
         print('Search: {0}'.format(tags))
         print('md5: {0}'.format(md5))
-        e621posts = ps.search_posts(config, 'md5:{0}'.format(md5))
+        duplicatePosts = ps.search_posts(config, 'md5:{0}'.format(md5))
         print('me621 ID: {0}'.format(post['id']))
-        if len(e621posts) >= 1:
-            print('e621 ID: {0}'.format(e621posts[0]['id']))
+        if len(duplicatePosts) >= 1:
+            print('e621 ID: {0}'.format(duplicatePosts[0]['id']))
             print('Duplicate: True')
             success = ps.delete_post(config['me621'], post)
             if success.status_code == 201:
