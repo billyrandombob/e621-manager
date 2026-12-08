@@ -19,10 +19,17 @@ def get_source():
     source = input('Source: ').lower().strip()
 
     if source == None or source == '':
-        print('No source provided.')
+        print(colored('No source provided.', 'yellow'))
         return None
     
     return source
+
+def get_failed_directory():
+    directory = input('Failed directory (leave blank to not move files): ').strip()
+
+    if directory == None or directory == '':
+        print(colored('No failed directory provided. Will not move failed files.', 'yellow'))
+        return None
 
 def get_rating():
     selection = None
@@ -52,9 +59,9 @@ def yes_no_confirm(prompt: str) -> bool:
     else:
         return False
 
-def move_to_failed_dir(working_dir, file):
+def move_to_failed_dir(working_dir, fail_dir, file):
     relative_path = path.relpath(file, working_dir)
-    destination_dir = path.join(working_dir, 'failed', Path(relative_path).parent)
+    destination_dir = path.join(fail_dir, Path(relative_path).parent)
     destination_path = path.join(destination_dir, Path(relative_path).name)
     metadata_path = file+'.json'
 
@@ -132,6 +139,7 @@ def upload_directory(config):
         total_files = len(files)
         source = get_source()
         delete_old = yes_no_confirm('Delete old post on e621?')
+        fail_directory = get_failed_directory()
         max_retries = config['max_retries']
         max_timeout = config['max_timeout']
         
@@ -171,25 +179,25 @@ def upload_directory(config):
                         else:
                             print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        move_to_failed_dir(dir_str, file)
+                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'video container/codec' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        move_to_failed_dir(dir_str, file)
+                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'File is corrupt' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        move_to_failed_dir(dir_str, file)
+                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'too small' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        move_to_failed_dir(dir_str, file)
+                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     else:
@@ -202,7 +210,7 @@ def upload_directory(config):
                                 'Failed to upload after {0} retries.\n\t{1}\n\tSkipping...'
                                 .format(max_retries, response.text), 
                                 'red'))
-                            move_to_failed_dir(dir_str, file)
+                            if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
                             count += 1
                         else:
                             wait_time = wait_time * retries
