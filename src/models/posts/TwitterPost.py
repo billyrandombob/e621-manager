@@ -15,9 +15,13 @@ class TwitterPost(Post):
         if metadata['sensitive']:
             self.rating = 'u'
 
-        self.tags = metadata['hashtags']
+        if 'hashtags' in metadata:
+            self.tags = metadata['hashtags']
+        else:
+            self.tags = []
         self.tags.append(metadata['user']['name'])
         self.tags.append(metadata['author']['name'])
+        self.tags.append(metadata['extension'])
         
         self.prepend_prefix('twx')
         self.tags.append('{0}_(source)'.format(self.category))
