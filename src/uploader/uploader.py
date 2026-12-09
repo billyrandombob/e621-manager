@@ -24,12 +24,15 @@ def get_source():
     
     return source
 
-def get_failed_directory():
+def get_failed_directory() -> str:
     directory = input('Failed directory (leave blank to not move files): ').strip()
 
     if directory == None or directory == '':
         print(colored('No failed directory provided. Will not move failed files.', 'yellow'))
         return None
+
+    print(colored('Failed directory set to: {0}'.format(directory), 'green'))
+    return directory
 
 def get_rating():
     selection = None
@@ -142,6 +145,11 @@ def upload_directory(config):
         fail_directory = get_failed_directory()
         max_retries = config['max_retries']
         max_timeout = config['max_timeout']
+
+        continue_upload = yes_no_confirm('Continue?')
+        if not continue_upload:
+            print(colored('Aborting upload', 'yellow'))
+            return
         
         count = start + 1
         for file in islice(files, start, None):
