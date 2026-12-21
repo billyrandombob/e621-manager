@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 from json.decoder import JSONDecodeError
 import shutil
+import hashlib
 
 from termcolor import colored
 import src.services.post_service as ps
@@ -34,6 +35,14 @@ def get_failed_directory() -> str:
     print(colored('Failed directory set to: {0}'.format(directory), 'green'))
     return directory
 
+def get_duplicate_option():
+    option = ''
+
+    while option not in ['skip', 'update', 'delete', 'replace', 's', 'u', 'd', 'r']:
+        option = input('Duplicate post option [skip (s), update (u), delete (d), replace (r)]: ').lower().strip()
+    
+    return option
+
 def get_rating():
     selection = None
     while selection not in RATINGS and selection != '':
@@ -54,6 +63,7 @@ def get_rating():
 
 def yes_no_confirm(prompt: str) -> bool:
     selection = ''
+
     while selection not in YES_NO:
         selection = input('{0} (y/n): '.format(prompt))
     
@@ -97,6 +107,7 @@ def get_files(dir_str: str):
     
 def get_start():
     start = ''
+
     try:
         start = input('Start at (blank = 1): ')
         return int(start) - 1
@@ -108,8 +119,8 @@ def get_start():
         return 0
     
 def get_md5(file):
-    import hashlib
     hash_md5 = hashlib.md5()
+
     with open(file, "rb") as f:
         for chunk in iter(lambda: f.read(4096), b""):
             hash_md5.update(chunk)
@@ -130,6 +141,37 @@ def delete_old_e621(old_config, file):
     except Exception as e:
         print(colored('Error occurred while trying to delete old post: {0}'.format(e), 'red'))
 
+def handle_duplicate_post(config, option, post_id, retries) -> bool:
+
+    if option == 'skip' or option == 's':
+        print(colored('Duplicate post ({0}). Skipping...'.format(post_id), 'yellow'))
+        return True, retries + 1
+    if option == 'update' or option == 'u':
+        # get original post and metadata
+        # add new tags
+        # add new source if provided
+        # add description if provided and original description is blank
+        # update post with new metadata
+        return True, retries + 1
+    elif option == 'delete' or option == 'd':
+        print('Duplicate post ({0}). Deleting original post and retrying upload...'.format(post_id))
+        original = ps.search_posts(config, 'id:{0}'.format(post_id))
+        response = ps.delete_post(config, original[0])
+        if response.status_code == 201:
+            print(colored('Successfully deleted original post {0}'.format(post_id), 'green'))
+            return False, retries
+        else:
+            print(colored('Failed to delete original post {0}'.format(post_id), 'red'))
+            print(colored('Response:\n{0}'.format(response.text), 'red'))
+            return False, retries + 1
+    elif option == 'replace' or option == 'r':
+        # get original metadata
+        # delete original
+        # upload new with original metadata
+        return True, retries
+
+    return False, retries + 1
+
 def upload_directory(config):
     dir_str = input('Directory: ')
     files = get_files(dir_str)
@@ -142,6 +184,7 @@ def upload_directory(config):
         total_files = len(files)
         source = get_source()
         delete_old = yes_no_confirm('Delete old post on e621?')
+        duplicate_option = get_duplicate_option()
         fail_directory = get_failed_directory()
         max_retries = config['max_retries']
         max_timeout = config['max_timeout']
@@ -161,7 +204,7 @@ def upload_directory(config):
             wait_time = 1
             retries = 0
             success = False
-            while success == False and retries < max_retries:
+            while success == False:
                 try:
                     response = ps.create_post(config, post)
                     resp_json = json.loads(response.text)
@@ -173,11 +216,9 @@ def upload_directory(config):
                         success = True
                         count = count + 1
                     elif '"reason":"duplicate"' in response.text:
-                        print(colored('Duplicate post ({0}). Skipping...'.format(resp_json['post_id']), 'yellow'))
-                        if delete_old:
+                        success, count = handle_duplicate_post(config, duplicate_option, resp_json['post_id'], count)
+                        if success and delete_old:
                             delete_old_e621(config['me621'], file)
-                        success = True
-                        count += 1
                     elif 'only jpg, png, gif, webm, mp4, and webp files are allowed' in response.text:
 
                         if 'application/x-matroska' in response.text:
@@ -208,11 +249,17 @@ def upload_directory(config):
                         if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
+                    elif 'too large' in response.text:
+                        print(colored(response.text, 'red'))
+                        print(colored('Skipping...', 'yellow'))
+                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                        success = True
+                        count += 1
                     else:
                         success = False
                         retries += 1
                         
-                        if retries > max_retries:
+                        if retries >= max_retries:
                             success = True
                             print(colored(
                                 'Failed to upload after {0} retries.\n\t{1}\n\tSkipping...'
