@@ -6,6 +6,8 @@ from src.models.posts.GelbooruPost import GelbooruPost
 from src.models.posts.FurbooruPost import FurbooruPost
 from src.models.posts.DerpibooruPost import DerpibooruPost
 from src.models.posts.Rule34UsPost import Rule34UsPost
+from src.models.posts.Rule34WorldPost import Rule34WorldPost
+from src.models.posts.Rule34XyzPost import Rule34XyzPost
 from src.models.posts.Rule34XxxPost import Rule34XxxPost
 from src.models.posts.PornhubPost import PornhubPost
 from src.models.posts.PatreonPost import PatreonPost
@@ -60,6 +62,10 @@ class PostFactory(object):
             return Rule34XxxPost(file_path, metadata)
         if category == 'rule34us':
             return Rule34UsPost(file_path, metadata)
+        if category == 'rule34world':
+            return Rule34WorldPost(file_path, metadata)
+        if category == 'rule34xyz':
+            return Rule34XyzPost(file_path, metadata)
         if category == 'sankaku':
             return SankakuPost(file_path, metadata)
         if category == 'sexcom':
