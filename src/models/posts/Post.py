@@ -1,7 +1,7 @@
 from os import path
 
 class Post:
-    def __init__(self, file_path, source_string=None, tag_list=None, rating=None, prefix=None, description=None):
+    def __init__(self, file_path, source_string=None, tag_list=None, rating=None, prefix=None, description=None, category=None):
         if tag_list == None:
             self.tags = []
         else:
@@ -23,6 +23,8 @@ class Post:
         self.file = file_path
         self.clean_tags()
         self.prepend_prefix(prefix)
+
+        self.category = category
         
     def clean_tags(self):
         new_tags = []
@@ -35,7 +37,9 @@ class Post:
     def prepend_prefix(self, prefix: str):
         new_tags = []
         for tag in self.tags:
-            prefixed_tag = "<{0}>{1}".format(prefix, tag)
+            prefixed_tag = tag
+            if tag[0] != '<':
+                prefixed_tag = "<{0}>{1}".format(prefix, tag)
             new_tags.append(prefixed_tag)
         self.tags = new_tags
         

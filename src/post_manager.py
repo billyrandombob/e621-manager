@@ -3,10 +3,10 @@ from os import path
 import time
 from typing import List
 from urllib.parse import urljoin, urlparse
+import hashlib
 
 from termcolor import colored
 from src.models.posts.SzurubooruPost import SzurubooruPost
-from src.models.posts.E621Post import E621Post
 from src.models.posts.Post import Post
 import src.services.post_service as ps
 import src.uploader.uploader as up
@@ -25,6 +25,7 @@ def print_menu():
     print('10 - Scrub from Szurubooru')
     print('11 - Delete from Szurubooru')
     print('12 - Scrub from e621')
+    print('13 - Transfer from me621')
     print(' 0 - Return')
 
 def confirm_yes(prompt: str) -> bool:
@@ -235,13 +236,132 @@ def transfer_by_search(config):
 
 
 def transfer_me621_by_search(config):
-    posts, _ = search_e621_by_tags(config)
+    posts, _ = search_e621_by_tags(config['me621'])
     
     if posts == None or len(posts) == 0:
         return
-    
-    print(colored('Found {0} posts on e621. Not implemented yet.\n'.format(len(posts)), 'yellow'))
 
+    keep_tags = True
+    if confirm_no('Keep original tags?'):
+        keep_tags = False
+    print()
+    
+    to_add: str = input('Add tags:\n').strip()
+    print()
+
+    to_add_list: List[str] = []
+    if to_add != '':
+        to_add_list = str.split(to_add, ' ')
+    
+    rating: str = input('Rating (Leave blank to keep original):')
+    rating = rating.lower()
+    
+    count = 1
+    max_retries = config['max_retries']
+    total_posts = len(posts)
+
+    for post in posts:
+        print('({0}/{1}) Transferring post {2}...'.format(count, total_posts, post['id']))
+
+        if keep_tags == False:
+            post['tags'] = []
+
+        if len(rating) > 0:
+            post['rating'] = rating
+
+        media_dir = config['me621']['media_directory']
+        file = post['file']['url'].replace(config['me621']['hostname']+'/data', '')
+        file_path = '{0}{1}'.format(media_dir, file)
+
+        if post['rating'].lower() in ['s', 'g', 'general', 'safe']:
+            rating = 'g'
+        if post['rating'].lower() in ['explicit', 'e', 'm', 'mature']:
+            rating = 'm'
+        else:
+            rating = 'u'
+
+        source_string = '%0A'.join(post['sources'])
+
+        new_tags = []
+
+        if len(post['tags']) > 0:
+            new_tags.extend(post['tags']['general'])
+            new_tags.extend(post['tags']['artist'])
+            new_tags.extend(post['tags']['copyright'])
+            new_tags.extend(post['tags']['name'])
+            new_tags.extend(post['tags']['demographics'])
+            new_tags.extend(post['tags']['invalid'])
+            new_tags.extend(post['tags']['meta'])
+            new_tags.extend(post['tags']['lore'])
+            new_tags.extend(post['tags']['category'])
+            new_tags.extend(post['tags']['organization'])
+            new_tags.extend(post['tags']['location'])
+            new_tags.extend(post['tags']['request'])
+            new_tags.extend(post['tags']['genre'])
+            new_tags.extend(post['tags']['body'])
+            new_tags.extend(post['tags']['hair'])
+            new_tags.extend(post['tags']['clothes'])
+            new_tags.extend(post['tags']['position'])
+            new_tags.extend(post['tags']['action'])
+            new_tags.extend(post['tags']['explicit'])
+            new_tags.extend(post['tags']['unique'])
+            new_tags.extend(post['tags']['form'])
+            new_tags.extend(post['tags']['view'])
+
+        new_post = Post(source_string=source_string,
+                    tag_list = new_tags,
+                    rating=rating,
+                    prefix='m621',
+                    file_path=file_path,
+                    description=post['description'])
+
+        if len(to_add_list) > 0:
+            new_post.tags.extend(to_add_list)
+
+        wait_time = 1
+        success = False
+        retries = 0
+
+        while success == False:
+            try:
+                response = ps.create_post(config, new_post)
+                resp_json = json.loads(response.text)
+
+                if response.status_code == 200:
+                    url = urljoin(config['hostname'], resp_json['location'])
+                    print(colored('Success! {0}'.format(url), 'green'))
+                    success = True
+                    count = count + 1
+                elif '"reason":"duplicate"' in response.text:
+                    print(colored('Duplicate post ({0}). Skipping...'.format(resp_json['post_id']), 'yellow'))
+                    success = True
+                    count += 1
+                else:
+                    success = False
+                    retries = retries + 1
+
+                    if retries > max_retries:
+                        success = True
+                        print(colored(
+                            'Failed to transfer after {0} retries.\n\t{1}\n\tSkipping...'
+                            .format(max_retries, response.text), 
+                            'red'))
+                        count += 1
+                    else:
+                        wait_time = wait_time * retries
+                        print(colored(
+                            'Failed to transfer:\n{0}\nRetry {1}/{2} after {3} seconds'
+                            .format(response.text, retries, max_retries, wait_time),
+                            'red'))
+                        time.sleep(wait_time)
+            except Exception as e:
+                print(colored(e, 'red'))
+                retries = retries + 1
+                if retries < max_retries:
+                    print(colored('Retrying ({0}/{1})...'.format(retries, max_retries), 'yellow'))
+                else:
+                    success = True
+                    print(colored('Max retries exceeded. Skipping.', 'yellow'))
 
 def rate_posts_by_search(config):
     valid = ['g', 'general', 'm', 'mature', 'u', 'unrated']
@@ -384,6 +504,7 @@ def scrub_e621_duplicates(config):
         return
 
     count = 0
+    deleted = 0
     for post in postsToScrub:
         count = count + 1
         md5: str = post['file']['md5']
@@ -391,16 +512,30 @@ def scrub_e621_duplicates(config):
         print('Search: {0}'.format(tags))
         print('md5: {0}'.format(md5))
         duplicatePosts = ps.search_posts(config, 'md5:{0}'.format(md5))
+
+        if len(duplicatePosts) == 0:
+            media_dir = config['me621']['media_directory']
+            file = post['file']['url'].replace(config['me621']['hostname']+'/data', '')
+            file_path = '{0}{1}'.format(media_dir, file)
+            md5 = hashlib.md5(open(file_path, 'rb').read()).hexdigest()
+            duplicatePosts = ps.search_posts(config, 'md5:{0}'.format(md5))
+
         print('me621 ID: {0}'.format(post['id']))
         if len(duplicatePosts) >= 1:
             print('e621 ID: {0}'.format(duplicatePosts[0]['id']))
             print('Duplicate: True')
+            
             success = ps.delete_post(config['me621'], post)
+
             if success.status_code == 201:
+                deleted = deleted + 1
+                print('Deleted: {0}'.format(deleted))
                 print(colored('Successfully scrubbed post\n', 'green'))
             else:
+                print('Deleted: {0}'.format(deleted))
                 print(colored('Failed to scrub post\n', 'red'))
         else:
+            print('Deleted: {0}'.format(deleted))
             print('Duplicate: False\n')
     
 def manage_posts(config):
@@ -440,4 +575,6 @@ def manage_posts(config):
             delete_szurubooru_posts(config)
         elif selection == '12':
             scrub_e621_duplicates(config)
+        elif selection == '13':
+            me621_transfer(config)
     return
