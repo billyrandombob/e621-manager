@@ -71,11 +71,11 @@ def upload_posts(config):
         selection = input('Selection: ')
         
         if selection == '1':
-            print('uploading directory')
+            print(colored('uploading directory', 'magenta'))
             up.upload_directory(config)
             print()
         elif selection == '2':
-            print('uploading file')
+            print(colored('uploading file', 'magenta'))
         elif selection == '0':
             return
         

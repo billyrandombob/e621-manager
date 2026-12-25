@@ -10,20 +10,18 @@ class Post:
         self.source = "local:{0}".format(path.basename(file_path))
         if source_string != None:
             self.source = '{0}%0A{1}'.format(self.source, source_string)
-        
-        if rating == None:
-            self.rating = 'u'
-        else:
+
+        self.rating = 'u'
+        if rating != None:
             self.rating = rating
-            
-        if description == None:
-            self.description = ''
-        else:
+
+        self.description = ''
+        if description != None:
             self.description = description
+
         self.file = file_path
         self.clean_tags()
         self.prepend_prefix(prefix)
-
         self.category = category
         
     def clean_tags(self):
@@ -44,4 +42,4 @@ class Post:
         self.tags = new_tags
         
     def __str__(self):
-        return 'File: {0}\nTags: {1}\nSource: {2}\nRating: {3}\nCategory: {4}'.format(self.file, self.tags, self.source, self.rating, self.category)
+        return 'File: {0}\nTags: {1}\nSource: {2}\nRating: {3}\nCategory: {4}\nDescription:\n{5}'.format(self.file, self.tags, self.source, self.rating, self.category, self.description)
