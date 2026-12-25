@@ -21,6 +21,7 @@ from src.models.posts.DanbooruPost import DanbooruPost
 from src.models.posts.AIBooruPost import AIBooruPost
 from src.models.posts.SexComPost import SexComPost
 from src.models.posts.Post import Post
+from termcolor import colored
 
 
 class PostFactory(object):
@@ -30,8 +31,8 @@ class PostFactory(object):
             with open('{0}.json'.format(file_path), 'r') as meta_file:
                 metadata = json.load(meta_file)
         except:
-            print('Error creating metadata file.')
-            print('Creating generic item')
+            print(colored('Error creating metadata file.',  'red'))
+            print(colored('Creating generic item', 'magenta'))
             return Post(file_path)
 
         category = metadata['category']
