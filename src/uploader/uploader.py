@@ -193,12 +193,60 @@ def handle_duplicate_post(config, option, old_id, count, new_post, keep_metadata
         print(colored('Duplicate post ({0}). Skipping...'.format(old_id), 'yellow'))
         return True, count + 1
     if option == 'update' or option == 'u':
-        # get original post and metadata
-        # add new tags
-        # add new source if provided
-        # add description if provided and original description is blank
-        # update post with new metadata
-        return True, count + 1
+        print(colored('Duplicate post ({0}).\nFetching original...'.format(old_id), 'magenta'))
+        
+        old_posts = []
+        if new_post.category == 'reddit':
+            old_posts = ps.search_posts(config, 'id:{0}'.format(old_id))
+            if len(old_posts) > 0 and new_post.source in old_posts[0]['sources']:
+                old_posts = []
+        else:
+            old_posts = ps.search_posts(config, 'id:{0} -{1}_(source)'.format(old_id, new_post.category))
+
+        if len(old_posts) > 0:
+            original = old_posts[0]
+            post = {
+                'old_source': '',
+                'source': '',
+                'description': '',
+                'old_description': ''
+            }
+
+            original_tags = get_e621_post_tags(original)
+
+            if 'tagme' in original_tags:
+                old_tag_string = ' '.join(original_tags).strip()
+                new_tag_string = ' '.join(new_post.tags).strip()
+                updated_tag_string = '{0} {1}'.format(old_tag_string, new_tag_string)
+
+                post['old_tag_string'] = old_tag_string
+                post['tag_string'] = updated_tag_string
+
+            original_source_string = '%0A'.join(original['sources'])
+            new_sources = ''
+            if original_source_string == '':
+                new_sources = new_post.source
+            else:
+                new_sources = '{0}%0A{1}'.format(original_source_string, new_post.source)
+
+            if original['description'] == None or original['description'] == '':
+                post['description'] = new_post.description
+                post['old_description'] = original['description']
+
+            post['source'] = new_sources
+            post['old_source'] = original_source_string
+            response = ps.update_post(config, original['id'], post)
+
+            if response.status_code == 200:
+                print(colored('Successfully updated post {0}'.format(old_id), 'green'))
+                return True, count + 1
+            else:
+                print(colored('Failed to update post {0}\n{1}'.format(old_id, response.text), 'red'))
+                return False, count
+            
+        else:
+            print(colored('Duplicate source. Skipping...', 'magenta'))
+            return True, count + 1
     elif option == 'replace' or option == 'r':
         print(colored('Duplicate post ({0}).\nFetching original...'.format(old_id), 'magenta'))
 

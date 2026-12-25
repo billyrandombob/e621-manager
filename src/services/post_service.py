@@ -71,20 +71,20 @@ def search_posts(config, terms: str) -> List[Post]:
     print('Total Pages: {0}, Total Posts: {1}'.format(total_pages, len(posts)))
     return posts
 
-def update_post(config, post):
-    print('Updating post {0}'.format(post))
+def update_post(config, id, post):
     headers = get_headers(get_auth_token(config['username'], config['api_key']))
     response = requests.request(
-        'PATCH', '{0}/posts/{1}.json'.format(config['hostname'], post.id), headers=headers, data=post)
-    print('Status: {0}'.format(response.status_code))
-    print('Response:\n{0}'.format(response.text))
+        'PATCH', '{0}/posts/{1}.json'.format(config['hostname'], id), 
+        headers=headers,
+        json=post)
     return response
     
 def delete_post(config, post):
     print('Deleting post {0}'.format(post['id']))
     headers = get_headers(get_auth_token(config['username'], config['api_key']))
     response = requests.request(
-        'POST', '{0}/moderator/post/posts/{1}/expunge.json'.format(config['hostname'], post['id']), headers=headers)
+        'POST', '{0}/moderator/post/posts/{1}/expunge.json'.format(config['hostname'], post['id']),
+        headers=headers)
     return response
     
 def delete_posts(config, posts):
