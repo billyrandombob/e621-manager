@@ -38,6 +38,16 @@ def get_failed_directory() -> str:
     print(colored('Failed directory set to: {0}'.format(directory), 'green'))
     return directory
 
+def get_success_directory() -> str:
+    directory = input('Success directory (leave blank to not move files): ').strip()
+
+    if directory == None or directory == '':
+        print(colored('No success directory provided. Will not move successful files.', 'magenta'))
+        return None
+
+    print(colored('Success directory set to: {0}'.format(directory), 'green'))
+    return directory
+
 def get_duplicate_option():
     selection = ''
     while selection not in DUPLICATE_OPTS:
@@ -76,16 +86,16 @@ def yes_no_confirm(prompt: str) -> bool:
     else:
         return False
 
-def move_to_failed_dir(working_dir, fail_dir, file):
+def move_to_dir(working_dir, new_dir, file):
     relative_path = path.relpath(file, working_dir)
-    destination_dir = path.join(fail_dir, Path(relative_path).parent)
+    destination_dir = path.join(new_dir, Path(relative_path).parent)
     destination_path = path.join(destination_dir, Path(relative_path).name)
     metadata_path = file+'.json'
 
     if not path.exists(destination_dir):
         Path(destination_dir).mkdir(parents=True, exist_ok=True)
 
-    print(colored('Moving file to {0}'.format(destination_path), 'yellow'))
+    print(colored('Moving file to {0}'.format(destination_path), 'magenta'))
     shutil.move(file, destination_path)
     if path.exists(metadata_path):
         shutil.move(metadata_path, destination_path+'.json')
@@ -319,6 +329,7 @@ def upload_directory(config):
 
 
         fail_directory = get_failed_directory()
+        success_directory = get_success_directory()
         max_retries = config['max_retries']
         max_timeout = config['max_timeout']
 
@@ -348,14 +359,14 @@ def upload_directory(config):
                     
                     if response.status_code == 200:
                         print(colored('Success! {0}'.format(resp_json['location']), 'green'))
-                        if delete_old:
-                            delete_old_e621(config['me621'], file)
+                        if delete_old: delete_old_e621(config['me621'], file)
+                        if success_directory: move_to_dir(dir_str, success_directory, file)
                         success = True
                         count = count + 1
                     elif '"reason":"duplicate"' in response.text:
                         success, count = handle_duplicate_post(config, duplicate_option, resp_json['post_id'], count, post, keep_metadata)
-                        if success and delete_old:
-                            delete_old_e621(config['me621'], file)
+                        if success and delete_old: delete_old_e621(config['me621'], file)
+                        if success and success_directory: move_to_dir(dir_str, success_directory, file)
                     elif 'only jpg, png, gif, webm, mp4, and webp files are allowed' in response.text:
 
                         if 'application/x-matroska' in response.text:
@@ -365,31 +376,31 @@ def upload_directory(config):
                         else:
                             print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                        if fail_directory: move_to_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'video container/codec' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                        if fail_directory: move_to_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'File is corrupt' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                        if fail_directory: move_to_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'too small' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                        if fail_directory: move_to_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     elif 'too large' in response.text:
                         print(colored(response.text, 'red'))
                         print(colored('Skipping...', 'yellow'))
-                        if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                        if fail_directory: move_to_dir(dir_str, fail_directory, file)
                         success = True
                         count += 1
                     else:
@@ -402,7 +413,7 @@ def upload_directory(config):
                                 'Failed to upload after {0} retries.\n\t{1}\n\tSkipping...'
                                 .format(max_retries, response.text), 
                                 'red'))
-                            if fail_directory: move_to_failed_dir(dir_str, fail_directory, file)
+                            if fail_directory: move_to_dir(dir_str, fail_directory, file)
                             count += 1
                         else:
                             wait_time = wait_time * retries
